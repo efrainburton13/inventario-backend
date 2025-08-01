@@ -42,7 +42,7 @@ namespace ApiBack.Controllers.LoginController
       var claims = new[]
         {
             new Claim(ClaimTypes.Name, user.Name),
-            new Claim("UserId", user.Id.ToString())
+            new Claim("UserId", user.UserId.ToString())
         };
 
       var jwtKey = _configuration["Jwt:Key"];

@@ -33,7 +33,7 @@ namespace ApiBack.Controllers.UsersController
     {
       var user = new Users
       {
-        UserName = dto.Name.ToLower().Replace(" ", "_"), // Assuming UserName is unique and formatted
+        UserName = dto.UserName.ToLower().Replace(" ", "_"), // Assuming UserName is unique and formatted
         Name = dto.Name,
         LastName = dto.LastName,
         UserType = dto.UserType
@@ -45,7 +45,7 @@ namespace ApiBack.Controllers.UsersController
       _context.Users.Add(user);
       await _context.SaveChangesAsync();
 
-      return CreatedAtAction(nameof(GetUserById), new { id = user.Id }, user);
+      return CreatedAtAction(nameof(GetUserById), new { id = user.UserId }, user);
     }
 
     [HttpGet("{id}")]
