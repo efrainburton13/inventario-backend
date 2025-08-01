@@ -19,26 +19,98 @@ namespace ApiBack.Controllers.ProductController
     }
 
     [HttpGet]
-    public async Task<ActionResult<IEnumerable<Products>>> GetProducts()
+    public async Task<ActionResult<IEnumerable<GetProductDto>>> GetProducts()
     {
-      var products = await _context.Products.ToListAsync();
-      return Ok(products);
+      var products = await _context.Products
+        .Include(p => p.ProductStocks)
+        .ToListAsync();
+
+      var result = products.Select(p => new GetProductDto
+      {
+        ProductId = p.ProductId,
+        Name = p.Name,
+        Description = p.Description,
+
+        ProductStocks = p.ProductStocks.Select(ps => new ProductStockDto
+        {
+          Stock = ps.Stock,
+          SupplierName = ps.SupplierName,
+          SupplierId = ps.SupplierId,
+          Price = ps.Price
+        }).ToList()
+      });
+
+      return Ok(result);
     }
 
     [HttpPost("create")]
-    public async Task<ActionResult<Products>> CreateProduct([FromBody] CreateProductDto dto)
+    public async Task<ActionResult<Products>> CreateProduct([FromBody] CreateProductDto request)
     {
-      var product = new Products
-      {
-        Name = dto.Name,
-        Description = dto.Description,
-        Price = dto.Price
-      };
+      var existingSupplier = await _context.Suppliers
+          .FirstOrDefaultAsync(s => s.Name == request.SupplierName);
 
-      _context.Products.Add(product);
+      if (existingSupplier == null)
+      {
+        existingSupplier = new Supplier
+        {
+          Name = request.SupplierName
+        };
+        _context.Suppliers.Add(existingSupplier);
+        await _context.SaveChangesAsync();
+      }
+
+      var existingProduct = await _context.Products
+          .Include(p => p.ProductStocks)
+          .FirstOrDefaultAsync(p => p.Name == request.Name);
+
+      if (existingProduct == null)
+      {
+        var newProduct = new Products
+        {
+          Name = request.Name,
+          Description = request.Description,
+          ProductStocks = new List<ProductStock>
+            {
+                new ProductStock
+                {
+                    SupplierId = existingSupplier.SupplierId,
+                    SupplierName = existingSupplier.Name,
+                    Stock = request.Stock,
+                    Price = request.Price
+                }
+            }
+        };
+
+        _context.Products.Add(newProduct);
+      }
+      else
+      {
+        var existingStock = existingProduct.ProductStocks
+            .FirstOrDefault(ps => ps.SupplierId == existingSupplier.SupplierId);
+
+        if (existingStock == null)
+        {
+          var productStock = new ProductStock
+          {
+            ProductId = existingProduct.ProductId,
+            SupplierId = existingSupplier.SupplierId,
+            SupplierName = existingSupplier.Name,
+            Stock = request.Stock,
+            Price = request.Price
+          };
+
+          _context.ProductStocks.Add(productStock);
+        }
+        else
+        {
+          existingStock.Stock = request.Stock;
+          existingStock.Price = request.Price;
+        }
+      }
+
       await _context.SaveChangesAsync();
 
-      return CreatedAtAction(nameof(GetProductById), new { id = product.Id }, product);
+      return Ok(new { message = "Producto procesado correctamente." });
     }
 
     [HttpGet("{id}")]
@@ -52,17 +124,16 @@ namespace ApiBack.Controllers.ProductController
     }
 
     [HttpPut("{id}")]
-    public async Task<ActionResult<Products>> UpdateProduct(int id, CreateProductDto updatedProduct)
+    public async Task<ActionResult<Products>> UpdateProduct(int productId, CreateProductDto updatedProduct)
     {
-      /*       if (id != updatedProduct.Id)
+      /*       if (productId != updatedProduct.productId)
               return BadRequest(); */
 
-      var existingProduct = await _context.Products.FindAsync(id);
+      var existingProduct = await _context.Products.FindAsync(productId);
       if (existingProduct == null)
         return NotFound();
 
       existingProduct.Name = updatedProduct.Name;
-      existingProduct.Price = updatedProduct.Price;
       existingProduct.Description = updatedProduct.Description;
 
       _context.Entry(existingProduct).State = EntityState.Modified;
@@ -73,7 +144,7 @@ namespace ApiBack.Controllers.ProductController
       }
       catch (DbUpdateConcurrencyException)
       {
-        if (!_context.Products.Any(e => e.Id == id))
+        if (!_context.Products.Any(e => e.ProductId == productId))
           return NotFound();
         else
           throw;
